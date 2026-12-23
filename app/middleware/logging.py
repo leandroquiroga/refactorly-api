@@ -17,20 +17,20 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         request_id = str(uuid.uuid4())
+        structlog.contextvars.clear_contextvars()
         structlog.contextvars.bind_contextvars(request_id=request_id)
         request.state.request_id = request_id
 
         logger.info("request_started", method=request.method, path=request.url.path,
                     client=request.client.host if request.client else "unknown")
 
-        response: Response
         try:
-            response = await call_next(request)
+            response: Response = await call_next(request)
+            logger.info("request_finished", status_code=response.status_code)
+            return response
         except Exception:
             logger.exception("request_failed")
             raise
         finally:
+            # Last: the lines above need the request_id.
             structlog.contextvars.clear_contextvars()
-
-        logger.info("request_finished", status_code=response.status_code)
-        return response
