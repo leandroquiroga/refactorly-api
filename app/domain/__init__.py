@@ -1,18 +1,36 @@
 from __future__ import annotations
 
 from app.domain.exceptions import (
-    InvalidCodeError,
+    AuthError,
+    ProviderSelectionError,
     LLMProviderError,
     RefactorlyError,
     ReviewNotFoundError,
+    TruncatedResponseError,
 )
-from app.domain.interfaces import LLMProvider, ReviewRepository, CacheProvider
-from app.domain.models import CodeReview, ReviewRequest, ReviewResponse
-from app.domain.prompts import SYSTEM_PROMPT
+from app.domain.interfaces import (
+    AuthProvider,
+    CacheProvider,
+    LLMProvider,
+    ReviewRepository,
+    TokenVerifier,
+)
+from app.domain.models import (
+    AuthSession,
+    AuthUser,
+    CodeReview,
+    ReviewRequest,
+)
+from app.domain.prompts import SYSTEM_PROMPT, build_user_message
 
 __all__ = [
+    "AuthError",
+    "AuthProvider",
+    "AuthSession",
+    "AuthUser",
+    "TokenVerifier",
     "CodeReview",
-    "InvalidCodeError",
+    "ProviderSelectionError",
     "LLMProvider",
     "CacheProvider",
     "LLMProviderError",
@@ -20,6 +38,7 @@ __all__ = [
     "ReviewNotFoundError",
     "ReviewRepository",
     "ReviewRequest",
-    "ReviewResponse",
     "SYSTEM_PROMPT",
+    "TruncatedResponseError",
+    "build_user_message",
 ]
