@@ -15,6 +15,7 @@ def configure_logging(log_level: str = "INFO") -> None:
             structlog.stdlib.filter_by_level,
             structlog.stdlib.add_logger_name,
             structlog.stdlib.add_log_level,
+            structlog.processors.TimeStamper(fmt="iso"),
             structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
         ],
         wrapper_class=structlog.stdlib.BoundLogger,
@@ -25,7 +26,9 @@ def configure_logging(log_level: str = "INFO") -> None:
     handler = logging.StreamHandler(stream=sys.stdout)
     handler.setFormatter(
         structlog.stdlib.ProcessorFormatter(
+            # Logs from libraries, which do not go through structlog.
             foreign_pre_chain=[
+                structlog.contextvars.merge_contextvars,
                 structlog.stdlib.add_log_level,
                 structlog.stdlib.add_logger_name,
                 structlog.processors.TimeStamper(fmt="iso"),
@@ -34,7 +37,8 @@ def configure_logging(log_level: str = "INFO") -> None:
                 structlog.stdlib.ProcessorFormatter.remove_processors_meta,
                 structlog.processors.StackInfoRenderer(),
                 structlog.processors.format_exc_info,
-                structlog.dev.ConsoleRenderer(colors=True),
+                # No escape codes when the output goes to a file or a collector.
+                structlog.dev.ConsoleRenderer(colors=sys.stdout.isatty()),
             ],
         )
     )
