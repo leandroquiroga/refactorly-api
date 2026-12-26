@@ -6,6 +6,7 @@ from typing import Callable
 from collections.abc import AsyncIterator
 from uuid import uuid4
 
+from app.application.services.errors import public_error_message
 from app.application.services.job import ReviewJob
 from app.application.services.parser import ResponseParser
 from app.domain import (
@@ -165,8 +166,7 @@ class ReviewService:
             logger.error(
                 "llm_provider_error", error=str(exc), provider=provider.provider_name
             )
-            # The provider's message can reveal account details: log it only.
-            raise LLMProviderError("The LLM provider request failed") from exc
+            raise LLMProviderError(public_error_message(exc)) from exc
 
         # === PARSE + SAVE + CACHE ===
         annotated, explanation = self._parser.parse(
