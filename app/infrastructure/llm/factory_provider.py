@@ -4,6 +4,7 @@ from app.infrastructure.llm.deepseek_provider import DeepSeekProvider
 from app.infrastructure.llm.gemini_provider import GeminiProvider
 from app.infrastructure.llm.openai_provider import OpenAIProvider
 from app.infrastructure.llm.base_provider import BaseLLMProvider
+from app.infrastructure.llm.openrouter_provider import OpenRouterProvider
 from app.domain import LLMProvider
 
 class LLMProviderFactory:
@@ -18,6 +19,7 @@ class LLMProviderFactory:
         "openai": OpenAIProvider,
         "gemini": GeminiProvider,
         "deepseek": DeepSeekProvider,
+        "openrouter": OpenRouterProvider,
     }
 
     @classmethod

@@ -34,7 +34,7 @@ class ReviewRequest(BaseModel):
         description="Programming language of the code (auto-detected if omitted)"
     )
     response_language: Literal["es", "en"] = "es"
-    provider: str | None = Field(default=None, description="LLM Provider ('openai' | 'gemini' | 'deepseek'). Default to DEFAULT_PROVIDER")
+    provider: str | None = Field(default=None, description="LLM Provider ('openai' | 'gemini' | 'deepseek' | 'openrouter'). Default to DEFAULT_PROVIDER")
     model: str | None = Field(default=None, description="LLM model name. Must be in the provider's <PROVIDER>_MODELS; default is the first one")
     
     @field_validator("code")
