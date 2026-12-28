@@ -1,9 +1,13 @@
-fastapi>=0.115.0
+fastapi[standard]>=0.115.0
 uvicorn[standard]>=0.30.0
-langchain>=0.3.0
+langchain-core>=1.4.0
 langchain-openai>=0.2.0
 langchain-google-genai>=2.0.0
+# 1.2+ requires a major upgrade of the OpenAI SDK.
+langchain-deepseek>=1.1.1,<1.2
 aiosqlite>=0.20.0
+asyncpg>=0.30.0
+PyJWT[crypto]>=2.10.0
 pydantic>=2.9.0
 pydantic-settings>=2.5.0
 sse-starlette>=2.1.0

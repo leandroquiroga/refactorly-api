@@ -1,7 +1,7 @@
 from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
-from app.domain.models import CodeReview
+from app.domain.models import AuthSession, AuthUser, CodeReview
 
 
 class LLMProvider(ABC):
@@ -10,10 +10,6 @@ class LLMProvider(ABC):
     Implementations send prompts to specific provider (OpenAI, Gemini, Deepseek, etc)
     and return generated text
     """
-
-    @abstractmethod
-    async def generate(self, system_prompt: str, user_message: str) -> str:
-        """Send a prompt and return the complete response"""
 
     @property
     @abstractmethod
@@ -25,6 +21,7 @@ class LLMProvider(ABC):
         """Send a prompt and yield response chunks as they arrive.
 
         Used for Server-Sent Events streaming to the frontend.
+        Raises TruncatedResponseError after the last chunk if the answer was cut.
         """
 
     @property
@@ -36,7 +33,8 @@ class LLMProvider(ABC):
 class ReviewRepository(ABC):
     """Abstract interface for review persistence
 
-    Implementations store and retrieve CodeReview entities.
+    Every read and delete is scoped to the owner: another user's review behaves
+    as if it did not exist.
     """
 
     @abstractmethod
@@ -44,16 +42,45 @@ class ReviewRepository(ABC):
         """Persist a new review and return it with any generated fields"""
 
     @abstractmethod
-    async def get_all(self) -> list[CodeReview]:
-        """Retrieve all reviews, most recent first"""
+    async def get_page(self, user_id: str, limit: int, offset: int) -> list[CodeReview]:
+        """The user's reviews, most recent first"""
 
     @abstractmethod
-    async def get_by_id(self, review_id: str) -> CodeReview | None:
-        """Retrieve a single review by its ID"""
+    async def get_by_id(self, review_id: str, user_id: str) -> CodeReview | None:
+        """Retrieve one of the user's reviews by its ID"""
 
     @abstractmethod
-    async def delete(self, review_id: str) -> bool:
-        """Delete a review. Returns True if deleted, False if not found"""
+    async def delete(self, review_id: str, user_id: str) -> bool:
+        """Delete one of the user's reviews. False if not found"""
+
+    async def close(self) -> None:
+        """Release connections, if the implementation holds any."""
+
+
+class TokenVerifier(ABC):
+    @abstractmethod
+    async def verify(self, access_token: str) -> AuthUser:
+        """Return the token's user, or raise AuthError"""
+
+
+class AuthProvider(ABC):
+    """Account operations delegated to an identity service"""
+
+    @abstractmethod
+    async def sign_up(self, email: str, password: str) -> AuthSession | None:
+        """Create an account. None means the email must be confirmed first"""
+
+    @abstractmethod
+    async def sign_in(self, email: str, password: str) -> AuthSession:
+        """Exchange credentials for tokens"""
+
+    @abstractmethod
+    async def refresh(self, refresh_token: str) -> AuthSession:
+        """Exchange a refresh token for new tokens"""
+
+    @abstractmethod
+    async def sign_out(self, access_token: str) -> None:
+        """Revoke the session's refresh tokens"""
 
 
 class CacheProvider(ABC):
@@ -74,6 +101,7 @@ class CacheProvider(ABC):
     @abstractmethod
     def make_key(
         self,
+        user_id: str,
         code: str,
         language: str | None,
         response_language: str,

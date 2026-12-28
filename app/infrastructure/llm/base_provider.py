@@ -7,10 +7,16 @@ from typing import TYPE_CHECKING
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages.ai import UsageMetadata, add_usage
 
+from app.domain.exceptions import TruncatedResponseError
 from app.domain.interfaces import LLMProvider
 
 logger = structlog.get_logger(__name__)
+
+# finish_reason when the output limit is hit: "length" (OpenAI, DeepSeek,
+# Ollama) or "MAX_TOKENS" (Gemini).
+_TRUNCATED_REASONS = {"length", "max_tokens"}
 
 if TYPE_CHECKING:
     from langchain_core.messages import BaseMessage
@@ -30,12 +36,18 @@ class BaseLLMProvider(LLMProvider):
         api_key: str,
         model: str | None = None,
         temperature: float = 0.3,
-        max_tokens: int | None = None
+        max_tokens: int | None = None,
+        base_url: str | None = None,
+        timeout: float = 120.0,
+        max_retries: int = 1,
     ) -> None:
         self._api_key = api_key
         self._model_override = model
         self._temperature = temperature
         self._max_tokens = max_tokens
+        self._base_url = base_url
+        self._timeout = timeout
+        self._max_retries = max_retries
 
     @abstractmethod
     def _build_chat_model(self) -> BaseChatModel:
@@ -57,35 +69,31 @@ class BaseLLMProvider(LLMProvider):
             HumanMessage(content=user_message),
         ]
 
-    async def generate(self, system_prompt: str, user_message: str) -> str:
-        model = self._build_chat_model()
-        messages = self._build_messages(system_prompt, user_message)
-        response = await model.ainvoke(messages)
-        usage = getattr(response, "usage_metadata", None)
-        if usage:
-            logger.info(
-                "llm_tokens",
-                provider=self.provider_name,
-                model=self.model_name,
-                direction="generate",
-                usage=usage,
-            )
-        return str(response.content)
-
     async def stream(self, system_prompt: str, user_message: str) -> AsyncIterator[str]:
         model = self._build_chat_model()
         messages = self._build_messages(system_prompt, user_message)
-        last_usage = None
-        async for chunk in model.astream(messages):
-            if getattr(chunk, "usage_metadata", None):
-                last_usage = chunk.usage_metadata
-            if chunk.content:
-                yield str(chunk.content)
-        if last_usage:
-            logger.info(
-                "llm_tokens",
-                provider=self.provider_name,
-                model=self.model_name,
-                direction="stream",
-                usage=last_usage,
+        usage: UsageMetadata | None = None
+        truncated = False
+        try:
+            async for chunk in model.astream(messages):
+                # Gemini sends the usage in parts, one per chunk: add them up.
+                if chunk_usage := getattr(chunk, "usage_metadata", None):
+                    usage = add_usage(usage, chunk_usage)
+                reason = chunk.response_metadata.get("finish_reason")
+                if str(reason).lower() in _TRUNCATED_REASONS:
+                    truncated = True
+                if chunk.text:
+                    yield str(chunk.text)
+        finally:
+            # Tokens are spent even if the answer fails halfway.
+            if usage:
+                logger.info(
+                    "llm_tokens",
+                    provider=self.provider_name,
+                    model=self.model_name,
+                    usage=usage,
+                )
+        if truncated:
+            raise TruncatedResponseError(
+                "The review was cut off at the output token limit and was not saved"
             )

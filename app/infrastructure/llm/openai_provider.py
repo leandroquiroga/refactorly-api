@@ -17,5 +17,10 @@ class OpenAIProvider(BaseLLMProvider):
             api_key=SecretStr(self._api_key),
             model=self.model_name,
             temperature=self._temperature,
-            max_completion_tokens=self._max_tokens
+            max_completion_tokens=self._max_tokens,
+            timeout=self._timeout,
+            stream_chunk_timeout=self._timeout,
+            max_retries=self._max_retries,
+            # Needed to log token usage.
+            stream_usage=True,
         )
